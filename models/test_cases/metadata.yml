@@ -1,0 +1,32 @@
+name: test_cases
+table_reference:
+  schema: dds
+  table: test_cases
+properties:
+  description: "Таблица содержит различные метрики эксперимента для каждой страны в зависимости от календарного пероида"
+columns:
+  - name: id
+    type: UInt32
+    properties:
+      description: "Уникальный идентификатор записи"
+  - name: period
+    type: Date
+    properties:
+      description: "Дата, на которую определены метрики"
+  - name: country
+    type: LowCardinality(String)
+    properties:
+      description: "Сокращенное название страны - выделены две основные буквы. Например, BR - Бразилия (Brazil), RU - Россия (Russia)"
+  - name: metric_impressions
+    type: UInt64
+    properties:
+      description: "Количество впечатленных человек"
+  - name: metric_clicks
+    type: UInt32
+    properties:
+      description: "Количество кликов на активную ссылку"
+  - name: metric_cost
+    type: Float64
+    properties:
+      description: "Затраты на проведение эксперимента"
+primary_key: id

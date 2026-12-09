@@ -1,0 +1,7 @@
+# Compiled MDL — rebuild with `wren context build`
+target/
+.venv
+.wren/memory
+.vscode
+.env
+__pycache__
