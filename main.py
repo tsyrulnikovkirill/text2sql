@@ -12,7 +12,6 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
-load_dotenv()
 from langchain.agents import create_agent
 from langchain_openai import ChatOpenAI
 from wren_langchain import WrenToolkit
@@ -22,27 +21,23 @@ from history import open_checkpointer
 from sql_capture import SQLCaptureCallback
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_DB_URI = "postgresql://audit:audit@localhost:5433/text2sql"
+load_dotenv(ROOT / ".env")
+
+
+def _required_env(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        raise SystemExit(f"Не задана переменная окружения {name}. Проверьте .env в {ROOT}.")
+    return value
 
 
 def database_url() -> str:
-    load_dotenv(ROOT / ".env")
-    return os.environ.get("DATABASE_URL", DEFAULT_DB_URI)
+    return _required_env("TEXT2SQL_AUDIT_DATABASE_URL")
 
 
 def message_text(message) -> str:
     content = getattr(message, "content", message)
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = []
-        for block in content:
-            if isinstance(block, str):
-                parts.append(block)
-            elif isinstance(block, dict) and block.get("text"):
-                parts.append(str(block["text"]))
-        return "\n".join(parts)
-    return str(content)
+    return content if isinstance(content, str) else str(content)
 
 
 def database_label(db_uri: str) -> str:
@@ -59,55 +54,45 @@ def main():
     print(f"История и аудит: {database_label(db_uri)}")
     print("Команды: 'new' — новый чат, 'exit' — выход.\n")
 
+
     toolkit = WrenToolkit.from_project(ROOT)
     tools = toolkit.get_tools()
     system_prompt = toolkit.system_prompt()
     llm = ChatOpenAI(
-        model="grok-4.3",
-        base_url="https://api.x.ai/v1",
-        api_key=os.environ.get("GROK_API_KEY"),
+        model=_required_env("LLM_MODEL"),
+        base_url=os.environ.get("LLM_BASE_URL"),
+        api_key=_required_env("GROK_API_KEY"),
+        # api_key=os.environ.get("GROK_API_KEY"),
         temperature=0,
         reasoning_effort="low",
     )
     audit = AuditLog(db_uri)
-    try:
-        audit.ensure_schema()
-    except Exception as exc:
-        print(f"Не удалось открыть query_audit: {exc}")
-        print("Проверьте DATABASE_URL в .env и что Postgres запущен.\n")
-        return
 
     thread_id = str(uuid.uuid4())
     print(f"Текущий чат: {thread_id[:8]}...\n")
 
     try:
-        checkpointer_cm = open_checkpointer(db_uri)
-        checkpointer = checkpointer_cm.__enter__()
+        with open_checkpointer(db_uri) as checkpointer:
+            agent = create_agent(
+                model=llm,
+                tools=tools,
+                system_prompt=system_prompt,
+                checkpointer=checkpointer,
+            )
+            while True:
+                question = input("Вопрос> ").strip()
+                if not question:
+                    continue
+                if question.lower() in ("exit", "quit"):
+                    break
+                if question.lower() == "new":
+                    thread_id = str(uuid.uuid4())
+                    print(f"\n--- Начат новый чат: {thread_id[:8]}... ---\n")
+                    continue
+
+                ask(agent, toolkit, audit, thread_id, question)
     except Exception as exc:
         print(f"Не удалось открыть историю в Postgres: {exc}\n")
-        return
-
-    try:
-        agent = create_agent(
-            model=llm,
-            tools=tools,
-            system_prompt=system_prompt,
-            checkpointer=checkpointer,
-        )
-        while True:
-            question = input("Вопрос> ").strip()
-            if not question:
-                continue
-            if question.lower() in ("exit", "quit"):
-                break
-            if question.lower() == "new":
-                thread_id = str(uuid.uuid4())
-                print(f"\n--- Начат новый чат: {thread_id[:8]}... ---\n")
-                continue
-
-            ask(agent, toolkit, audit, thread_id, question)
-    finally:
-        checkpointer_cm.__exit__(None, None, None)
 
 
 def ask(agent, toolkit, audit: AuditLog, thread_id: str, question: str) -> None:
@@ -135,10 +120,10 @@ def ask(agent, toolkit, audit: AuditLog, thread_id: str, question: str) -> None:
             print("ЛОГИЧЕСКИЙ SQL (в терминах MDL):")
             print("-" * 60)
             print(sql_callback.logical_sql)
-            print("\n" + "-" * 60)
-            print("SQL, ОТПРАВЛЕННЫЙ В CLICKHOUSE:")
-            print("-" * 60)
-            print(sql_callback.dialect_sql or "(не удалось получить)")
+            # print("\n" + "-" * 60)
+            # print("SQL, ОТПРАВЛЕННЫЙ В DB:")
+            # print("-" * 60)
+            # print(sql_callback.dialect_sql or "(не удалось получить)")
         else:
             print("\n[Примечание] Агент не выполнял SQL-запрос.")
         print("=" * 60 + "\n")

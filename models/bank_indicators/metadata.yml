@@ -1,0 +1,128 @@
+name: bank_indicators
+table_reference:
+  schema: dds
+  table: bank_indicators
+properties:
+  description: "Показатели группы банка: факт и план, финансовые результаты, RWA, резервы, объемы активов и пассивов. Одна строка — часть результата за период по центру прибыли и филиалу либо групповой остаток активов или пассивов."
+columns:
+  - name: id
+    type: UInt32
+    properties:
+      description: "Суррогатный ключ строки"
+  - name: period_id
+    type: UInt16
+    properties:
+      description: "Идентификатор периода. Месячный факт 2025 — 3740–3751, квартальный план 2025 — 3752–3755, месяцы 2026 — 3759–3767. Календарь смотри в year, quarter, month и period_label."
+  - name: period_date
+    type: Date
+    properties:
+      description: "Первый день месяца. У квартального плана 2025 — первый день последнего месяца квартала."
+  - name: period_end
+    type: Date
+    properties:
+      description: "Последний день периода. Конец 2025 года — 2025-12-31, period_id = 3751."
+  - name: year
+    type: UInt16
+    properties:
+      description: "Календарный год периода"
+  - name: quarter
+    type: UInt8
+    properties:
+      description: "Квартал, 1–4"
+  - name: month
+    type: UInt8
+    properties:
+      description: "Номер месяца, 1–12. У квартального плана 2025 равен 0: это не месяц, а квартал."
+  - name: days_in_month
+    type: UInt8
+    properties:
+      description: "Число дней в месяце. У квартального плана — число дней в квартале. Нужен для средневзвешенного объема."
+  - name: period_label
+    type: String
+    properties:
+      description: "Подпись периода, например 2025-07 или 2025-Q3-plan"
+  - name: scenario
+    type: LowCardinality(String)
+    properties:
+      description: "Сценарий: fact — факт, plan — план. Не смешивать в одной сумме, если вопрос не про отклонение."
+  - name: cfo_id
+    type: UInt16
+    properties:
+      description: "Идентификатор центра прибыли. 0 — строка группы банка, не центр прибыли."
+  - name: cfo_name
+    type: LowCardinality(String)
+    properties:
+      description: "Центр прибыли. «Кредитование корпоративных клиентов» — кредитование корпоративных клиентов. «Группа банка» — не фильтр для финансового результата, а признак группового остатка."
+  - name: reporting_cfo_id
+    type: UInt16
+    properties:
+      description: "Отчетный центр прибыли. Совпадает с cfo_id. Для кредитования корпоративных клиентов равен 6."
+  - name: branch_id
+    type: UInt16
+    properties:
+      description: "Идентификатор филиала. 32 — Западно-Уральский, 29 — Западно-Сибирский, 11 — Московский, 18 — Центрально-Черноземный. 0 — группа банка."
+  - name: branch_name
+    type: LowCardinality(String)
+    properties:
+      description: "Филиал. Пустой продажи (vsp_id IS NULL) тоже относится к филиалу и входит в его сумму."
+  - name: vsp_id
+    type: Nullable(UInt32)
+    properties:
+      description: "Внутреннее структурное подразделение, точка продаж. NULL — результат филиала без привязки к точке. В план такие точки не детализированы, там vsp_id всегда NULL."
+  - name: account_group
+    type: LowCardinality(String)
+    properties:
+      description: "Тип строки: pnl — финансовый результат, assets — активы, liabilities — пассивы. Для P&L, CIR, RWA и резервов фильтровать pnl. Для объемов — assets или liabilities."
+  - name: unit_code
+    type: LowCardinality(String)
+    properties:
+      description: "Статья иерархии: Финансовый результат, Активы или Пассивы."
+  - name: hierarchy_code
+    type: LowCardinality(String)
+    properties:
+      description: "Код иерархии. Для активов и пассивов — UU_FED0. Для финансового результата пусто."
+  - name: pnl_eva_cor
+    type: Float64
+    properties:
+      description: "Экономическая прибыль с учетом резервов, рубли. Поток: суммировать за несколько месяцев."
+  - name: pnl_net_interest
+    type: Float64
+    properties:
+      description: "Чистый процентный результат, рубли. Поток."
+  - name: pnl_oper_com
+    type: Float64
+    properties:
+      description: "Операционная комиссия, рубли. Поток."
+  - name: pnl_nr_total
+    type: Float64
+    properties:
+      description: "Совокупные неоперационные расходы, рубли. Хранятся отрицательными. Поток."
+  - name: pnl_net_commission
+    type: Float64
+    properties:
+      description: "Чистый комиссионный доход, рубли. Поток. Изменение в млн руб. — разность, делённая на 1000000."
+  - name: pnl_oper_res
+    type: Float64
+    properties:
+      description: "Операционный результат, рубли. Поток. Знаменатель CIR."
+  - name: sum_rwa_to
+    type: Float64
+    properties:
+      description: "Объем RWA на конец периода, рубли. Остаток: суммировать по центрам и филиалам, но не по нескольким периодам."
+  - name: sum_reserve_msfo_avg
+    type: Float64
+    properties:
+      description: "Объем резервов МСФО, средний за период, рубли. Остаток, не поток."
+  - name: sum_reserve_msfo_to_d
+    type: Float64
+    properties:
+      description: "Объем резервов МСФО на конец периода в валюте, рубли. Остаток, не поток."
+  - name: sum_to
+    type: Float64
+    properties:
+      description: "Объем на конец периода. Заполнен у активов и пассивов. Пассивы отрицательные. Не суммировать между активами и пассивами и не суммировать по нескольким периодам."
+  - name: sum_avg
+    type: Float64
+    properties:
+      description: "Средний объем за период. Для пассивов отрицательный. За несколько месяцев считать средневзвешенное по days_in_month, затем для показа объема умножить на -1."
+primary_key: id
